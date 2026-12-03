@@ -502,14 +502,18 @@ namespace Vandi
             // Anyone can send this message, and the numbers in it drive loops and mesh counts on
             // every screen (LHM-104): N spokes became N pairs of meshes in one frame, a zero speed
             // or an infinite warning kept a coroutine and its decal alive until restart. So only
-            // the boss's owner is listened to, and only with values its config could produce.
+            // the boss's owner is listened to, and only with values its config could produce. The
+            // object named must be this move's boss, since every player owns some object (their
+            // own character at least) and could name that instead.
             // The owner's own copy passes too: a routed message to everybody reaches the sender
             // with its session id, which is the id a ZDO owner is stored as.
             ZDO boss = ZDOMan.instance == null ? null : ZDOMan.instance.GetZDO(c.BossId);
             if (boss == null || boss.GetOwner() != sender) { Dropped(special, "not from the boss's owner"); return; }
+            if (Bosses.KeyOf(ZNetScene.instance.GetPrefab(boss.GetPrefab())) != special.BossKey) { Dropped(special, "not about its boss"); return; }
 
             c.N = Mathf.Clamp(c.N, 0, MaxCount);
-            if (!Finite(c.At) || !Finite(c.Aim) || !special.Fits(c)) { Dropped(special, "values out of range"); return; }
+            // Aim is a unit direction or unset, and is multiplied by lengths when drawn.
+            if (!Finite(c.At) || !Finite(c.Aim) || c.Aim.sqrMagnitude > 1.1f || !special.Fits(c)) { Dropped(special, "values out of range"); return; }
 
             c.Boss = Find(c.BossId);
             c.Target = Find(c.TargetId);

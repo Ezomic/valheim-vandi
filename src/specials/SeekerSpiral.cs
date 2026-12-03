@@ -48,7 +48,7 @@ namespace Vandi
         internal override bool Fits(SpecialCall c)
         {
             AcceptableValueRange<float> warning = SpecialConfig.Range(_warning);
-            return c.A == SpotRadius && SpecialConfig.Finite(c.B) && c.B >= warning.MinValue
+            return SpecialConfig.Fits(c.N + 1, _count) && c.A == SpotRadius && SpecialConfig.Finite(c.B) && c.B >= warning.MinValue
                 && c.B <= warning.MaxValue + c.N * SpecialConfig.Range(_interval).MaxValue;
         }
 
