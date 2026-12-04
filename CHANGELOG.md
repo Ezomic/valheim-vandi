@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A boss chip or a pull has to come from the fight.** A chip is taken only off a Vandi boss, only
+  for a named add of that boss which the sender owns, and once per add; how much it takes is now the
+  boss owner's `AddChipPercent`, not the sender's. A pull is obeyed only when the sender owns the
+  Vandi boss it names, a pull lands only on a creature the boss could have picked (not a player, a
+  tame or a boss), and a release only on one that boss pulled. Before, any client could take a third
+  of a player's or a tame's health, or set any creature hunting. Clients and servers must run the
+  same build, because the chip message changed shape.
 - **A refused offering no longer takes the boss.** Offering at an altar while someone else's boss was
   on its way used to name you as the summoner, although the altar turned you away and took
   nothing. Their boss then came at your record and its kill counted for you. The summoner

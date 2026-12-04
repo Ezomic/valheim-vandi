@@ -268,7 +268,7 @@ namespace Vandi
         private static void Register()
         {
             if (ZRoutedRpc.instance != null)
-                ZRoutedRpc.instance.Register<ZDOID, float>(ChipRpc, Chip);
+                ZRoutedRpc.instance.Register<ZDOID, ZDOID>(ChipRpc, Chip);
         }
 
         [HarmonyPatch(typeof(Character), "OnDeath")]
@@ -289,11 +289,12 @@ namespace Vandi
             ZDO bossZdo = ZDOMan.instance == null ? null : ZDOMan.instance.GetZDO(boss);
             if (bossZdo == null) return;
 
-            ZRoutedRpc.instance.InvokeRoutedRPC(bossZdo.GetOwner(), ChipRpc, boss,
-                VandiConfig.AddChipPercent.Value / 100f);
+            ZRoutedRpc.instance.InvokeRoutedRPC(bossZdo.GetOwner(), ChipRpc, boss, nview.GetZDO().m_uid);
         }
 
-        private static void Chip(long sender, ZDOID bossId, float fraction)
+        private static readonly HashSet<ZDOID> Spent = new HashSet<ZDOID>();
+
+        private static void Chip(long sender, ZDOID bossId, ZDOID addId)
         {
             ZDO zdo = ZDOMan.instance == null ? null : ZDOMan.instance.GetZDO(bossId);
             if (VandiConfig.Verbose.Value)
@@ -303,9 +304,11 @@ namespace Vandi
 
             GameObject go = ZNetScene.instance.FindInstance(bossId);
             Character boss = go == null ? null : go.GetComponent<Character>();
-            if (boss == null || boss.IsDead()) return;
+            if (boss == null || boss.IsDead() || boss.GetComponent<FanSpecial>() == null) return;
+            if (!FromItsAdd(sender, bossId, addId)) return;
 
             float max = boss.GetMaxHealth();
+            float fraction = VandiConfig.AddChipPercent.Value / 100f;
             float taken = zdo.GetFloat(ChippedKey, 0f);
             float room = max * VandiConfig.AddChipCapPercent.Value / 100f - taken;
             float amount = Mathf.Min(max * fraction, room);
@@ -318,6 +321,19 @@ namespace Vandi
             if (VandiConfig.Verbose.Value)
                 VandiPlugin.Log.LogInfo("Boss add died: " + boss.name + " lost " + amount.ToString("0") + " health, "
                     + (taken + amount).ToString("0") + " of at most " + (room + taken).ToString("0") + " so far.");
+        }
+
+        // The add's ZDO is still here when the chip arrives: Dying sends the chip before the add is
+        // destroyed, and the destroy follows it down the same ordered route.
+        private static bool FromItsAdd(long sender, ZDOID bossId, ZDOID addId)
+        {
+            ZDO add = ZDOMan.instance.GetZDO(addId);
+            bool ok = add != null && add.GetOwner() == sender && add.GetZDOID(FanSpecial.AddKey) == bossId && Spent.Add(addId);
+
+            if (!ok && VandiConfig.Verbose.Value)
+                VandiPlugin.Log.LogInfo("Chip message for " + bossId + " dropped: " + addId + " is not a live add of it owned by " + sender + ".");
+
+            return ok;
         }
     }
 }

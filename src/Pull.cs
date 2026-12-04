@@ -67,10 +67,7 @@ namespace Vandi
 
         private bool Wild(Character c, string bossKey)
         {
-            if (c.IsPlayer() || c.IsTamed() || c.IsDead() || c.IsBoss()) return false;
-            if (c.m_faction == Character.Faction.Players || c.m_faction == Character.Faction.Boss) return false;
-            if (Bosses.IsBossKey(Bosses.KeyOf(c))) return false;
-            if (c.GetComponent<MonsterAI>() == null) return false;
+            if (!Huntable(c)) return false;
 
             ZNetView view = c.GetComponent<ZNetView>();
             if (view == null || !view.IsValid()) return false;
@@ -82,6 +79,14 @@ namespace Vandi
 
             List<string> owners = Bosses.For(Heightmap.FindBiome(c.transform.position));
             return owners != null && owners.Contains(bossKey);
+        }
+
+        private static bool Huntable(Character c)
+        {
+            if (c.IsPlayer() || c.IsTamed() || c.IsDead() || c.IsBoss()) return false;
+            if (c.m_faction == Character.Faction.Players || c.m_faction == Character.Faction.Boss) return false;
+            if (Bosses.IsBossKey(Bosses.KeyOf(c))) return false;
+            return c.GetComponent<MonsterAI>() != null;
         }
 
         private void Send(Character c, ZDOID boss)
@@ -99,7 +104,7 @@ namespace Vandi
             else ZRoutedRpc.instance.InvokeRoutedRPC(zdo.GetOwner(), PullRpc, zdo.m_uid, boss, hunt);
         }
 
-        private static void Hunt(GameObject go, ZDOID boss, bool hunt)
+        internal static void Hunt(GameObject go, ZDOID boss, bool hunt)
         {
             BaseAI ai = go.GetComponent<BaseAI>();
             ZNetView view = go.GetComponent<ZNetView>();
@@ -118,7 +123,26 @@ namespace Vandi
             if (zdo == null || !zdo.IsOwner() || ZNetScene.instance == null) return;
 
             GameObject go = ZNetScene.instance.FindInstance(id);
-            if (go != null) Hunt(go, boss, hunt);
+            if (go == null || !Asked(sender, zdo, go, boss, hunt)) return;
+
+            Hunt(go, boss, hunt);
+        }
+
+        // Only the boss's owner decides a pull, and only for a Vandi boss. A pull must land on a
+        // creature Wave could have picked, and a release only on one this boss pulled.
+        private static bool Asked(long sender, ZDO zdo, GameObject go, ZDOID boss, bool hunt)
+        {
+            ZDO bossZdo = ZDOMan.instance.GetZDO(boss);
+            GameObject bossGo = bossZdo == null ? null : ZNetScene.instance.FindInstance(boss);
+            Character c = go.GetComponent<Character>();
+
+            bool ok = bossGo != null && bossZdo.GetOwner() == sender && bossGo.GetComponent<FanSpecial>() != null && c != null
+                && (hunt ? Huntable(c) : zdo.GetZDOID(PulledKey) == boss);
+
+            if (!ok && VandiConfig.Verbose.Value)
+                VandiPlugin.Log.LogInfo("Boss pull: message from " + sender + " about " + zdo.m_uid + " dropped.");
+
+            return ok;
         }
 
         /// <summary>
@@ -184,7 +208,7 @@ namespace Vandi
             yield return new WaitForSeconds(5f);
 
             if (view != null && view.IsValid() && view.IsOwner() && ZDOMan.instance.GetZDO(boss) == null)
-                Pull.Answer(0L, view.GetZDO().m_uid, boss, false);
+                Pull.Hunt(view.gameObject, boss, false);
         }
     }
 }
